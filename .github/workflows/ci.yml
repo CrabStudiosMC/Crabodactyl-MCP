@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/crabstudiosmc/crabodactyl-mcp
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check release version and source
+        if: github.ref_type == 'tag'
+        run: |
+          number='(0|[1-9][0-9]*)'
+          [[ "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number$ ]]
+          test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun audit --audit-level=high
+      - run: bun run check
+      - run: bun test
+      - run: bun run build
+      - name: Verify MCP handshake and tool discovery inside Docker
+        run: |
+          docker build -t crabodactyl-mcp:check .
+          bun scripts/check-image.ts
+      - name: Generate checksum
+        working-directory: dist
+        run: sha256sum crabodactyl-mcp.js > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: bundle
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  image:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: dist
+      - run: sha256sum -c SHA256SUMS
+        working-directory: dist
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish AMD64 and ARM64 images
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tags=(-t "$IMAGE:$GITHUB_REF_NAME" -t "$IMAGE:latest")
+          else
+            tags=(-t "$IMAGE:canary" -t "$IMAGE:sha-${GITHUB_SHA:0:12}")
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" "${tags[@]}" .
+
+  release:
+    needs: image
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" crabodactyl-mcp.js SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Crabodactyl MCP $GITHUB_REF_NAME" \
+            --notes "Run the attached bundle with Bun or pull \`$IMAGE:$GITHUB_REF_NAME\`. See the [setup guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) for client configuration."

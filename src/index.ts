@@ -21,7 +21,7 @@ if (config.MCP_TRANSPORT === "stdio") {
     throw Error("Set MCP_TOKEN to an independent random secret (32+ characters).");
   const expected = Buffer.from("Bearer " + config.MCP_TOKEN);
   const http = Bun.serve({
-    hostname: "127.0.0.1",
+    hostname: config.MCP_HOST,
     port: config.MCP_PORT,
     maxRequestBodySize,
     idleTimeout: 90,

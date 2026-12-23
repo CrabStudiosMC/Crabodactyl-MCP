@@ -6,6 +6,27 @@ Control your own and shared servers from an MCP client. The server uses Bun, Typ
 
 Create a client API key under **Account → API Credentials**. Use a dedicated non-admin user with the permissions you want the assistant to have. Keep the key in your MCP client's secret store or a private `.env` in this directory.
 
+## Install a release
+
+Use [the latest GitHub release](https://github.com/CrabStudiosMC/Crabodactyl-MCP/releases/latest) to download `crabodactyl-mcp.js` and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the download directory, then start the bundle with `bun crabodactyl-mcp.js`. It reads the same environment variables as the source build.
+
+### Docker
+
+For stdio, set the MCP client command to `docker` with the arguments below. Keep your private environment file outside the image.
+
+```sh
+docker run --rm -i --env-file /absolute/path/to/.env ghcr.io/crabstudiosmc/crabodactyl-mcp:latest
+```
+
+For private HTTP, set a separate `MCP_TOKEN` in that file. The image listens on all container interfaces in HTTP mode. Publish the port on host loopback only and keep the container away from untrusted networks.
+
+```sh
+docker run --rm --env-file /absolute/path/to/.env -e MCP_TRANSPORT=http \
+  -p 127.0.0.1:8787:8787 ghcr.io/crabstudiosmc/crabodactyl-mcp:latest
+```
+
+## Run from source
+
 ```sh
 bun install --frozen-lockfile
 bun run build
@@ -36,7 +57,7 @@ Run `bun run build` to refresh the bundle after source changes. Alternatively, u
 
 Set `MCP_TRANSPORT=http` and `MCP_TOKEN` to a separate random secret of at least 32 characters. You can generate one with `openssl rand -hex 32`. Run `bun start`. Connect a native MCP client to `http://127.0.0.1:8787/mcp` using `Authorization: Bearer <MCP_TOKEN>`. Set `MCP_PORT` to change the port.
 
-This is a single-account local service. Every caller with the MCP token acts as the same configured panel user. It binds to loopback, rejects browser origins and accepts stateless POST requests. Keep it private.
+This is a single-account local service. Every caller with the MCP token acts as the same configured panel user. Outside Docker it defaults to loopback. It rejects browser origins and accepts stateless POST requests. Keep it private.
 
 ## Using the tools
 
@@ -65,3 +86,7 @@ Start with `list_servers`. Use an exact unique name, short ID or full UUID. Ambi
 ## Development
 
 Run `bun run check`, `bun test` and `bun run build`. Tests use synthetic data and require no live account.
+
+## Publishing
+
+Pull requests run the dependency audit, type checks, tests, bundle build and Docker handshake. A green push to `main` publishes `canary` and a commit-specific image. To release, merge the version bump in `package.json` through a PR and push the matching signed `vX.Y.Z` tag on that commit. CI checks the tag and main ancestry, publishes the versioned and `latest` Linux images for AMD64 and ARM64, then attaches the verified bundle and checksum to a GitHub release.

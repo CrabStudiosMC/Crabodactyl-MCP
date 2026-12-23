@@ -22,6 +22,7 @@ export const settings = z.object({
     .transform((list) => list?.split(",").map((id) => id.trim().toLowerCase()))
     .pipe(z.array(z.union([z.uuid(), z.string().regex(/^[a-z0-9]{8}$/)])).optional()),
   MCP_TRANSPORT: z.enum(["stdio", "http"]).default("stdio"),
+  MCP_HOST: z.enum(["127.0.0.1", "0.0.0.0"]).default("127.0.0.1"),
   MCP_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   MCP_TOKEN: z.string().trim().min(32).optional(),
 });

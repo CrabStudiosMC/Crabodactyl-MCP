@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { z } from "zod";
 import { type Tools, text, post, put, confirm, id, identifier, failure } from "./tools";
 import { type Request, type Query, type Item, type List, withQuery } from "./panel";
@@ -24,7 +25,7 @@ const listParam = (v?: string) => (v ? JSON.stringify([v]) : undefined);
 async function modrinth<T>(path: string, query: Query = {}, body?: unknown): Promise<T> {
   const url = withQuery(new URL("https://api.modrinth.com/v2/" + path), query);
   const res = await fetch(url, {
-    headers: { "User-Agent": "CrabStudiosMC/Crabodactyl-MCP/0.1.0", "Content-Type": "application/json" },
+    headers: { "User-Agent": "CrabStudiosMC/Crabodactyl-MCP/" + version, "Content-Type": "application/json" },
     method: body ? "POST" : "GET",
     body: JSON.stringify(body),
     redirect: "error",
